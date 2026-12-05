@@ -37,15 +37,17 @@ def get_today_heartbeat_logs(now: datetime | None = None) -> list[dict]:
     """
     从 heartbeat_log 表读今天的心跳记录。
 
-    表结构（推测，部署时按实际调整）：
-      id, triggered_at, outcome, thinking, surfaced_desire_ids, tool_names
+    实际字段：
+      id INTEGER, triggered_at, trigger_path, reason,
+      surfaced_desire_ids, outcome, tool_names, thinking
     """
     start, end = _today_range(now)
     conn = _connect()
     try:
         rows = conn.execute(
             """
-            SELECT id, triggered_at, outcome, thinking
+            SELECT id, triggered_at, outcome, thinking,
+                   tool_names, reason, surfaced_desire_ids
             FROM heartbeat_log
             WHERE triggered_at >= ? AND triggered_at <= ?
             ORDER BY triggered_at
@@ -54,7 +56,6 @@ def get_today_heartbeat_logs(now: datetime | None = None) -> list[dict]:
         ).fetchall()
         return [dict(r) for r in rows]
     except sqlite3.OperationalError:
-        # 表不存在或字段不对，返回空
         return []
     finally:
         conn.close()
@@ -152,9 +153,9 @@ def get_all_desires_formatted() -> str:
     try:
         rows = conn.execute(
             """
-            SELECT id, text, state, created_at
+            SELECT id, text, status, created_at
             FROM desires
-            WHERE state IN ('active', 'done_likely')
+            WHERE status IN ('active', 'done_likely')
             ORDER BY created_at
             """
         ).fetchall()
@@ -180,7 +181,7 @@ def get_all_desires_formatted() -> str:
                 pass
 
             lines.append(
-                f"- [{r['id']}] ({r['state']}) {r['text']}{last_note}"
+                f"- [{r['id']}] ({r['status']}) {r['text']}{last_note}"
             )
 
         return "\n".join(lines)
@@ -203,7 +204,8 @@ def get_today_manual_acted_desire_ids(now: datetime | None = None) -> set[str]:
         rows = conn.execute(
             """
             SELECT DISTINCT desire_id FROM desire_notes
-            WHERE source = 'manual' AND created_at >= ? AND created_at <= ?
+            WHERE kind != 'note' AND provenance IS NOT NULL
+              AND created_at >= ? AND created_at <= ?
             """,
             (start, end),
         ).fetchall()

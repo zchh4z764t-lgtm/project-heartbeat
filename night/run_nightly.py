@@ -121,17 +121,18 @@ def run_projection():
     conn = sqlite3.connect(DB_PATH)
     try:
         def commit_fn(desire_id, note, done_likely, provenance):
+            import uuid
             conn.execute(
                 """INSERT INTO desire_notes
-                   (desire_id, note, source, provenance, created_at)
-                   VALUES (?, ?, 'projection', ?, ?)""",
-                (desire_id, note, provenance,
+                   (id, desire_id, note, kind, provenance, created_at)
+                   VALUES (?, ?, ?, 'projection', ?, ?)""",
+                (str(uuid.uuid4()), desire_id, note, provenance,
                  datetime.now(CST).isoformat()),
             )
             if done_likely:
                 conn.execute(
-                    """UPDATE desires SET state = 'done_likely'
-                       WHERE id = ? AND state = 'active'""",
+                    """UPDATE desires SET status = 'done_likely'
+                       WHERE id = ? AND status = 'active'""",
                     (desire_id,),
                 )
             conn.commit()
